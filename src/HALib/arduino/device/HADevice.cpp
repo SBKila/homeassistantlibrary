@@ -62,6 +62,7 @@ void HADevice::setup(const char *brokerMqttUrl, const int brokerMqttPort,
   HALIB_DEVICE_DEBUG_MSG("Setup\n");
 
   m_MqttClient.setServer(brokerMqttUrl, brokerMqttPort);
+  m_MqttClient.setKeepAlive(60);
   HALIB_DEVICE_DEBUG_MSG("MQtt Domain: %s\n",
                          m_brokerMqttPwd ? m_brokerMqttPwd : "NULL");
   HALIB_DEVICE_DEBUG_MSG("MQtt Port: %d\n", brokerMqttPort);
@@ -107,22 +108,83 @@ void HADevice::loop(wl_status_t wifiStatus) {
                            wifiStatus);
   }
 
+  // Process deferred async MQTT callbacks safely in main loop context
+  // (avoids LittleFS I/O and heap churn inside ESPAsyncTCP/lwIP callbacks)
+  if (m_pendingMqttDisconnect) {
+    m_pendingMqttDisconnect = false;
+    m_pendingAvailability = false;
+    m_syncingComponents = false;
+    m_syncForceDiscovery = false;
+    m_syncComponentIndex = 0;
+    m_pNode->setHAConnected(false);
+  }
+
+  if (m_pendingMqttConnect) {
+    m_pendingMqttConnect = false;
+    m_syncForceDiscovery = (!m_pendingSessionPresent && hasBeenConnected);
+    hasBeenConnected = true;
+    m_pNode->setHAConnected(true);
+    m_pendingAvailability = true;
+    m_lastAvailabilityAttempt = 0;
+    m_syncingComponents = true;
+    m_syncComponentIndex = 0;
+  }
+
   if (wifiStatus == WL_CONNECTED) {
     if (!m_MqttClient.connected()) {
-      // MQTT not connected, retry every 10 seconds
       unsigned long now = millis();
-      if (now - lastConnectAttempt > 10000) {
+      if (m_connecting) {
+        // Only abort a stalled DNS/TCP handshake after 30 seconds
+        if (now - lastConnectAttempt > 30000) {
+          HALIB_DEVICE_DEBUG_MSG("MQTT connect timeout (30s), resetting\n");
+          m_MqttClient.disconnect(true);
+          m_connecting = false;
+          lastConnectAttempt = now;
+        }
+      } else if (!m_everAttemptedConnect || (now - lastConnectAttempt > 10000)) {
+        m_everAttemptedConnect = true;
         lastConnectAttempt = now;
         connectMQTTServer(!hasBeenConnected);
       }
     } else {
-      // MQTT still connected
+      // 1. Ensure availability "online" is actually queued/published
+      if (m_pendingAvailability) {
+        unsigned long now = millis();
+        if (m_lastAvailabilityAttempt == 0 ||
+            (now - m_lastAvailabilityAttempt > 250)) {
+          m_lastAvailabilityAttempt = now;
+          if (sendAvailability(true)) {
+            m_pendingAvailability = false;
+          }
+        }
+      }
+
+      // 2. Drain queued actions
       treatActions();
 
-      // If new component added, resend OnConnect
-      if (NULL != m_pRecentltyAddedComponent) {
-        m_pNode->onHAConnect(m_MqttClient.connected());
+      // 3. Synchronize components progressively (1 per loop) so the outbox
+      //    does not spill into LittleFS on reconnect
+      if (!m_pendingAvailability && m_syncingComponents &&
+          m_pNode->peekAction() == NULL) {
+        if (m_syncComponentIndex < m_pNode->getComponentCount()) {
+          IHAComponent *pComp = m_pNode->getComponent(m_syncComponentIndex++);
+          if (pComp != NULL) {
+            if (m_syncForceDiscovery) {
+              m_pNode->postDiscoveryMessage(pComp);
+            }
+            pComp->_onHAConnect();
+          }
+        } else {
+          m_syncingComponents = false;
+          m_syncForceDiscovery = false;
+        }
+      }
+
+      // If new component added, schedule a progressive sync
+      if (NULL != m_pRecentltyAddedComponent && !m_syncingComponents) {
         m_pRecentltyAddedComponent = NULL;
+        m_syncingComponents = true;
+        m_syncComponentIndex = 0;
       }
     }
   }
@@ -151,17 +213,17 @@ void HADevice::addComponent(HAComponent *p_pComponent) {
 const char *HADevice::getName() { return m_pNode->getName(); }
 void HADevice::_onMqttConnect(bool sessionPresent) {
   HALIB_DEVICE_DEBUG_MSG("=> Mqtt connected\n");
-  sendAvailability(true);
-  m_pNode->onHAConnect(true);
-  if (!sessionPresent && hasBeenConnected) {
-    m_pNode->postAutoDiscovery();
-  }
-  hasBeenConnected = true;
+  m_connecting = false;
+  m_pendingMqttDisconnect = false;
+  m_pendingSessionPresent = sessionPresent;
+  m_pendingMqttConnect = true;
 }
 
 void HADevice::_onMqttDisconnect(AsyncMqttClientDisconnectReason reason) {
   HALIB_DEVICE_DEBUG_MSG("=> Mqtt disconnected (reason: %d)\n", (int)reason);
-  m_pNode->onHAConnect(false);
+  m_connecting = false;
+  m_pendingMqttConnect = false;
+  m_pendingMqttDisconnect = true;
 }
 
 void HADevice::_onMqttMessage(char *topic, char *payload,
@@ -173,7 +235,6 @@ void HADevice::_onMqttMessage(char *topic, char *payload,
 
 void HADevice::connectMQTTServer(boolean cleanSession) {
   HALIB_DEVICE_DEBUG_MSG("Mqtt connecting...\n");
-  m_MqttClient.disconnect(true);
 
   // Configuration du LWT (Last Will and Testament)
   const char *willTopic = m_pNode->getProperty(PROP_AVAILABILITY_TOPIC);
@@ -198,7 +259,9 @@ void HADevice::connectMQTTServer(boolean cleanSession) {
                            m_brokerMqttPwd ? m_brokerMqttPwd : "NULL");
   }
 
+  m_MqttClient.setKeepAlive(60);
   m_MqttClient.setCleanSession(cleanSession);
+  m_connecting = true;
   m_MqttClient.connect();
 }
 

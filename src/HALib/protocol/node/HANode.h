@@ -64,6 +64,15 @@ public:
   // Called when the connection to Home Assistant is established or lost
   void onHAConnect(boolean isConnected);
 
+  // Updates the HA connection flag without notifying components immediately
+  void setHAConnected(boolean isConnected);
+
+  // Returns the number of registered components
+  int getComponentCount();
+
+  // Returns the component at the given index (or NULL)
+  IHAComponent *getComponent(int index);
+
   // Helper to retrieve all discovery messages (used for debugging or specific
   // transports)
   int getDiscoveryMessages(HAMessage *pMessages);

@@ -57,9 +57,21 @@ namespace HALIB_NAMESPACE
 #ifdef UNIT_TEST
     public:
 #endif
-        long lastConnectAttempt = 0;
+        unsigned long lastConnectAttempt = 0;
+        boolean m_everAttemptedConnect = false;
+        boolean m_connecting = false;
         boolean isSetup = false;
         boolean hasBeenConnected = false;
+
+        volatile boolean m_pendingMqttConnect = false;
+        volatile boolean m_pendingSessionPresent = false;
+        volatile boolean m_pendingMqttDisconnect = false;
+
+        boolean m_pendingAvailability = false;
+        unsigned long m_lastAvailabilityAttempt = 0;
+        boolean m_syncingComponents = false;
+        boolean m_syncForceDiscovery = false;
+        int m_syncComponentIndex = 0;
 
         AsyncMqttClient m_MqttClient;
         HANode *m_pNode;

@@ -231,6 +231,18 @@ void HANode::onHAConnect(boolean isConnected) {
   }
 }
 
+void HANode::setHAConnected(boolean isConnected) {
+  mIsHAConnected = isConnected;
+}
+
+int HANode::getComponentCount() {
+  return mComponents.getSize();
+}
+
+IHAComponent *HANode::getComponent(int index) {
+  return (IHAComponent *)mComponents.get(index);
+}
+
 int HANode::getDiscoveryMessages(HAMessage *pMessages) {
   HALIB_NODE_DEBUG_MSG("%s\n", __func__);
   if (NULL != pMessages) {

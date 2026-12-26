@@ -133,8 +133,6 @@ public:
         m_Persistent.cumulative = persistence.cumulative;
         m_Persistent.ticks = persistence.ticks;
       }
-      // Send value to component
-      m_pCumulaticComponent->setValue(m_Persistent.cumulative);
     } else {
       HALIB_ADAPTER_DEBUG_MSG("restored with default\n");
       m_Persistent.cumulative = 0.0f;
@@ -148,6 +146,7 @@ public:
                                 sizeof(DDS238Data))) {
         if (rtcData.tag == MAGICTAG) {
           if (!isnan(rtcData.cumulative) &&
+              rtcData.cumulative <= 999999.9f &&
               rtcData.cumulative >= m_Persistent.cumulative) {
             HALIB_ADAPTER_DEBUG_MSG("Restored from RTC\n");
             m_Persistent = rtcData;
@@ -156,6 +155,9 @@ public:
       }
     }
 #endif
+    // Send final restored value (EEPROM, RTC, or default) to component
+    m_pCumulaticComponent->setValue(m_Persistent.cumulative);
+
     if (persistence.tag != MAGICTAG)
       m_PersistenceFunction(m_Persistent);
 
