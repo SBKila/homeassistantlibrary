@@ -14,9 +14,12 @@ namespace HALIB_NAMESPACE
         HAComponentSensor(const char *name, uint8_t pDeviceClass, boolean isRetain) : HAComponent(name, SENSOR)
         {
             HALIB_COMPONENT_DEBUG_MSG("Constructor %s,%s,%d\n", __func__, name, pDeviceClass);
-            PGM_P deviceClassPtr = (PGM_P)pgm_read_ptr(&SensorDeviceClassValue[pDeviceClass]);
-            HALIB_COMPONENT_DEBUG_MSG("=> device class: \"%s\"\n", deviceClassPtr);
-            addProperty(PROP_DEVICE_CLASS, deviceClassPtr);
+            if (pDeviceClass != SC_NONE)
+            {
+                PGM_P deviceClassPtr = (PGM_P)pgm_read_ptr(&SensorDeviceClassValue[pDeviceClass]);
+                HALIB_COMPONENT_DEBUG_MSG("=> device class: \"%s\"\n", deviceClassPtr);
+                addProperty(PROP_DEVICE_CLASS, deviceClassPtr);
+            }
             HALIB_COMPONENT_DEBUG_MSG("=> state topic:\n");
             addProperty(PROP_STATE_TOPIC, NULL);
             m_isRetain = isRetain;
