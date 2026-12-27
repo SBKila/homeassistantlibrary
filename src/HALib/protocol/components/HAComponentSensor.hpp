@@ -24,20 +24,22 @@ namespace HALIB_NAMESPACE
             addProperty(PROP_STATE_TOPIC, NULL);
             m_isRetain = isRetain;
             m_value = 0.0f;
+            m_hasValue = false;
             HALIB_COMPONENT_DEBUG_MSG("Constructor END\n");
         }
         virtual void onHAConnect()
         {
-            if (!m_isRetain)
+            if (!m_isRetain && m_hasValue)
             {
                 publishState();
             }
         }
         void setValue(float value)
         {
-            if (m_value != value)
+            if (!m_hasValue || m_value != value)
             {
                 m_value = value;
+                m_hasValue = true;
                 publishState();
             }
         }
@@ -65,6 +67,7 @@ namespace HALIB_NAMESPACE
     private:
         float m_value;
         boolean m_isRetain = false;
+        boolean m_hasValue = false;
     };
 
 } // namespace HALIB_NAMESPACE

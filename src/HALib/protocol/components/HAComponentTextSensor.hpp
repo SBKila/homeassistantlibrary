@@ -24,13 +24,14 @@ namespace HALIB_NAMESPACE
             HALIB_COMPONENT_DEBUG_MSG("=> state topic:\n");
             addProperty(PROP_STATE_TOPIC, NULL);
             m_isRetain = isRetain;
+            m_hasValue = false;
             memset(m_value, 0, sizeof(m_value));
             HALIB_COMPONENT_DEBUG_MSG("Constructor END\n");
         }
 
         virtual void onHAConnect()
         {
-            if (!m_isRetain)
+            if (!m_isRetain && m_hasValue)
             {
                 publishState();
             }
@@ -38,10 +39,11 @@ namespace HALIB_NAMESPACE
 
         void setValue(const char *value)
         {
-            if (strncmp(m_value, value, sizeof(m_value) - 1) != 0)
+            if (!m_hasValue || strncmp(m_value, value, sizeof(m_value) - 1) != 0)
             {
                 strncpy(m_value, value, sizeof(m_value) - 1);
                 m_value[sizeof(m_value) - 1] = '\0'; // Ensure null-termination
+                m_hasValue = true;
                 publishState();
             }
         }
@@ -72,6 +74,7 @@ namespace HALIB_NAMESPACE
     private:
         char m_value[128]; // Buffer to store the current text state
         boolean m_isRetain = false;
+        boolean m_hasValue = false;
     };
 
 } // namespace HALIB_NAMESPACE
