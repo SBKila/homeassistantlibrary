@@ -46,6 +46,8 @@ void loop() {
 
 - **Backoff & Poison Pill Protection**: A failed publish triggers a 50ms non-blocking backoff. Retries are tracked via a static RAM counter. If a specific message fails 250 consecutive times, it is considered a "Poison Pill", dropped from the queue, and its memory is freed to prevent Head-of-line blocking deadlocks.
 
-- **Discovery Deduplication**: `HADevice::_onMqttConnect` delegates the initial discovery burst to each `HAComponent` via `_onHAConnect()`. Global `postAutoDiscovery` is strictly reserved for reconnections where the MQTT broker has lost the session (`!sessionPresent && hasBeenConnected`).
+- **Discovery Deduplication & Deferred Sync**: `HADevice::_onMqttConnect` / `_onMqttDisconnect` set pending flags instead of publishing directly from AsyncTCP callbacks. In `loop()`, `HADevice` synchronizes components progressively (one component per iteration) via `onHAConnect()`. Global `postAutoDiscovery` is strictly reserved for reconnections where the MQTT broker has lost the session (`!sessionPresent && hasBeenConnected`). MQTT keep-alive is set to `60s`.
+
+- **Uninitialized Sensor & `SC_NONE` Safety**: `HAComponentSensor` and `HAComponentTextSensor` omit `PROP_DEVICE_CLASS` when `pDeviceClass == SC_NONE`, and track `m_hasValue` so `onHAConnect()` never publishes placeholder `0` / empty string states before the first `setValue()`.
 
 - **Topic Generation**: Topics are generated using `_getHAConfigTopic()`, which appends the component's specific topic (e.g., `state`) to the node's `BaseTopic` (e.g., `homeassistant/sensor/basement_temp/state`).

@@ -58,7 +58,7 @@ void setup() {
     WiFi.begin(ssid, password);
 
     // 1. Initialize the Device node (DeviceName, Manufacturer, Model, Version)
-    myDevice = new HADevice("LivingRoom_Node", "MyManufacturer", "NodeMCU_V2", "0.3.1");
+    myDevice = new HADevice("LivingRoom_Node", "MyManufacturer", "NodeMCU_V2", "0.3.11");
 
     // 2. Configure MQTT broker connection (Broker IP/Host, Port, Optional Login, Optional Password)
     myDevice->setup("192.168.1.100", 1883, "mqtt_user", "mqtt_password");
@@ -97,6 +97,14 @@ platform = espressif8266
 board = nodemcuv2
 framework = arduino
 lib_deps =
-    sbkila/HomeAssistantLibrary @ ^0.3.1
+    sbkila/HomeAssistantLibrary @ ^0.3.11
     marvinroger/AsyncMqttClient @ ^0.9.0
 ```
+
+## 📝 What's New in 0.3.11
+
+* **MQTT Reconnect Hardening:** Defers MQTT connect/disconnect callbacks out of AsyncTCP context, synchronizes components progressively (one per loop iteration), and sets `keepAlive(60)`.
+* **DDS238 Restore Sync:** Properly synchronizes `HAAdapterDDS238` state after RTC `restore()` to avoid kWh spikes on reconnect.
+* **Sensor & Discovery Fixes:**
+  * Omits the `device_class` discovery property when `SC_NONE` is specified (prevents Home Assistant validation errors).
+  * Tracks `m_hasValue` in `HAComponentSensor` and `HAComponentTextSensor` so uninitialized `0` / empty states are not published on reconnect.
